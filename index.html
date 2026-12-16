@@ -1,1 +1,842 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#201a1b">
+  <title>Ridge Run — Desert Downhill</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --paper: #fff3dc;
+      --muted: #d3bca7;
+      --orange: #ff7445;
+      --line: rgb(255 243 220 / 22%);
+    }
 
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #201a1b;
+      color: var(--paper);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    canvas { display: block; }
+
+    .grain {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: .13;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.23'/%3E%3C/svg%3E");
+      mix-blend-mode: soft-light;
+    }
+
+    .topbar {
+      position: fixed;
+      z-index: 2;
+      inset: 26px 30px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+    }
+
+    .brand {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border: 1px solid rgb(255 243 220 / 60%);
+      border-radius: 50%;
+      color: var(--orange);
+      font-size: 15px;
+    }
+
+    .brand small {
+      display: block;
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: .22em;
+    }
+
+    .hud {
+      display: flex;
+      gap: clamp(16px, 3vw, 42px);
+      text-align: right;
+    }
+
+    .readout { min-width: 62px; }
+
+    .readout-label {
+      color: var(--muted);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    .readout-value {
+      margin-top: 5px;
+      font-size: clamp(18px, 2.2vw, 25px);
+      font-weight: 750;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .readout-value em {
+      color: var(--muted);
+      font-size: 10px;
+      font-style: normal;
+      font-weight: 500;
+    }
+
+    .bottom-bar {
+      position: fixed;
+      z-index: 2;
+      right: 30px;
+      bottom: 25px;
+      left: 30px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+
+    .hint {
+      max-width: 400px;
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1.7;
+      letter-spacing: .04em;
+    }
+
+    .hint b { color: var(--paper); font-weight: 700; }
+
+    .distance {
+      color: var(--paper);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+
+    .distance span { color: var(--muted); font-weight: 500; }
+
+    .overlay {
+      position: fixed;
+      z-index: 3;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: rgb(22 16 17 / 55%);
+      backdrop-filter: blur(7px);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity .35s ease, visibility .35s ease;
+    }
+
+    .overlay.visible { opacity: 1; visibility: visible; }
+
+    .load-error {
+      position: fixed;
+      z-index: 4;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 28px;
+      background: #201a1b;
+      color: var(--paper);
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.7;
+    }
+
+    .load-error[hidden] { display: none; }
+
+    .card {
+      width: min(390px, 100%);
+      padding: 34px;
+      border: 1px solid var(--line);
+      background: rgb(37 29 28 / 88%);
+      box-shadow: 0 22px 80px rgb(0 0 0 / 35%);
+      text-align: center;
+    }
+
+    .eyebrow {
+      color: var(--orange);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: .22em;
+      text-transform: uppercase;
+    }
+
+    .card h1 {
+      margin: 10px 0 7px;
+      font-size: 34px;
+      letter-spacing: -.05em;
+      line-height: 1;
+    }
+
+    .card p {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    button {
+      min-width: 150px;
+      padding: 13px 20px;
+      border: 0;
+      background: var(--orange);
+      color: #271a18;
+      cursor: pointer;
+      font: inherit;
+      font-size: 10px;
+      font-weight: 850;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+      transition: background .2s, transform .2s;
+    }
+
+    button:hover { background: #ff956f; transform: translateY(-2px); }
+    button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+
+    @media (max-width: 600px) {
+      .topbar { inset: 18px 18px auto; }
+      .brand { gap: 8px; font-size: 9px; }
+      .brand-mark { width: 26px; height: 26px; }
+      .hud { gap: 13px; }
+      .readout { min-width: 49px; }
+      .readout-label { font-size: 8px; letter-spacing: .1em; }
+      .readout-value { font-size: 18px; }
+      .bottom-bar { right: 18px; bottom: 18px; left: 18px; }
+      .hint { max-width: 245px; font-size: 9px; }
+      .distance { font-size: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">↘</div>
+      <div>Ridge Run<small>Desert downhill</small></div>
+    </div>
+    <div class="hud" aria-live="polite">
+      <div class="readout"><div class="readout-label">Speed</div><div class="readout-value"><span id="speed">0</span> <em>km/h</em></div></div>
+      <div class="readout"><div class="readout-label">Air time</div><div class="readout-value"><span id="airtime">0.0</span> <em>sec</em></div></div>
+      <div class="readout"><div class="readout-label">Trick score</div><div class="readout-value" id="score">0</div></div>
+    </div>
+  </header>
+  <footer class="bottom-bar">
+    <div class="hint"><b>A / D</b> or <b>← / →</b> steer &nbsp;·&nbsp; <b>S / ↓</b> tuck for speed<br><b>Hold SPACE</b> in the air to backflip</div>
+    <div class="distance"><span>Run</span> <b id="distance">000</b> m</div>
+  </footer>
+  <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="end-title">
+    <div class="card">
+      <div class="eyebrow">The mountain always wins</div>
+      <h1 id="end-title">Wipeout.</h1>
+      <p id="end-copy">Dust yourself off. The ridge is waiting.</p>
+      <button id="restart" type="button">Ride again</button>
+    </div>
+  </div>
+  <div class="load-error" id="load-error" role="alert" hidden>
+    Ridge Run couldn't load its 3D engine. Check your internet connection and reload the page.
+  </div>
+
+  <script type="module">
+    let THREE;
+    let loadError;
+    for (const cdn of [
+      "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js",
+      "https://unpkg.com/three@0.161.0/build/three.module.js"
+    ]) {
+      try {
+        THREE = await import(cdn);
+        break;
+      } catch (error) {
+        loadError = error;
+      }
+    }
+    if (!THREE) {
+      document.getElementById("load-error").hidden = false;
+      console.error("Unable to load Three.js from the configured CDNs.", loadError);
+      throw loadError;
+    }
+
+    // Tuning knobs: gravity controls hang time, speed controls the run, and flipSpeed controls backflip pace.
+    const GRAVITY = 22;
+    const START_SPEED = 13;
+    const MAX_SPEED = 31;
+    const FLIP_SPEED = 5.9;
+    const CHUNK_LENGTH = 72;
+    const TRACK_HALF_WIDTH = 9;
+    const TAU = Math.PI * 2;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9b5846);
+    scene.fog = new THREE.Fog(0x9b5846, 70, 260);
+
+    const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 520);
+    camera.position.set(0, 7, -13);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xffdfb5, 0x57352f, 2.15));
+    const sun = new THREE.DirectionalLight(0xffc28a, 3.1);
+    sun.position.set(-45, 70, 20);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -38;
+    sun.shadow.camera.right = 38;
+    sun.shadow.camera.top = 48;
+    sun.shadow.camera.bottom = -35;
+    sun.shadow.bias = -0.0004;
+    scene.add(sun);
+
+    const skyGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(16, 20, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffae72, fog: false })
+    );
+    skyGlow.position.set(-48, 28, 190);
+    scene.add(skyGlow);
+
+    const materials = {
+      terrain: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }),
+      ramp: new THREE.MeshStandardMaterial({ color: 0x87523b, roughness: 1, flatShading: true }),
+      plank: new THREE.MeshStandardMaterial({ color: 0xb77b50, roughness: 1 }),
+      rock: new THREE.MeshStandardMaterial({ color: 0x75463b, roughness: 1, flatShading: true }),
+      rockLit: new THREE.MeshStandardMaterial({ color: 0x9a5945, roughness: 1, flatShading: true }),
+      wheel: new THREE.MeshStandardMaterial({ color: 0x171719, roughness: 0.9 }),
+      rubber: new THREE.MeshStandardMaterial({ color: 0x090b0d, roughness: 1 }),
+      metal: new THREE.MeshStandardMaterial({ color: 0xd7d4ca, metalness: 0.45, roughness: 0.5 }),
+      frame: new THREE.MeshStandardMaterial({ color: 0xf2673f, metalness: 0.12, roughness: 0.52 }),
+      darkFrame: new THREE.MeshStandardMaterial({ color: 0x272b30, metalness: 0.15, roughness: 0.55 }),
+      jersey: new THREE.MeshStandardMaterial({ color: 0xe9d8bd, roughness: 0.8 }),
+      pants: new THREE.MeshStandardMaterial({ color: 0x30353b, roughness: 0.8 }),
+      helmet: new THREE.MeshStandardMaterial({ color: 0xf06440, roughness: 0.55 })
+    };
+
+    const player = new THREE.Group();
+    scene.add(player);
+    const bike = new THREE.Group();
+    player.add(bike);
+
+    function cylinderBetween(parent, start, end, radius, material, sides = 8) {
+      const a = new THREE.Vector3(...start);
+      const b = new THREE.Vector3(...end);
+      const direction = new THREE.Vector3().subVectors(b, a);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, direction.length(), sides), material);
+      mesh.position.copy(a).add(b).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+      mesh.castShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function makeBike() {
+      const wheelRadius = 0.53;
+      const wheelZ = [-0.88, 0.88];
+      for (const z of wheelZ) {
+        const tire = new THREE.Mesh(new THREE.TorusGeometry(wheelRadius, 0.075, 7, 16), materials.rubber);
+        tire.rotation.y = Math.PI / 2;
+        tire.position.set(0, wheelRadius, z);
+        tire.castShadow = true;
+        bike.add(tire);
+
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.23, 8), materials.metal);
+        hub.rotation.z = Math.PI / 2;
+        hub.position.set(0, wheelRadius, z);
+        hub.castShadow = true;
+        bike.add(hub);
+
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(wheelRadius - 0.105, 0.022, 5, 12), materials.metal);
+        rim.rotation.y = Math.PI / 2;
+        rim.position.set(0, wheelRadius, z);
+        bike.add(rim);
+
+        for (let spoke = 0; spoke < 6; spoke++) {
+          const angle = spoke * Math.PI / 3;
+          const x = Math.sin(angle) * (wheelRadius - 0.12);
+          const y = wheelRadius + Math.cos(angle) * (wheelRadius - 0.12);
+          cylinderBetween(bike, [0, wheelRadius, z], [x, y, z], 0.012, materials.metal, 5);
+        }
+      }
+
+      const rear = [0, wheelRadius, -0.88];
+      const front = [0, wheelRadius, 0.88];
+      const crank = [0, 0.64, -0.02];
+      const seat = [0, 1.15, -0.35];
+      const head = [0, 1.08, 0.48];
+      const link = [0, 0.94, 0.18];
+      [
+        [rear, crank], [crank, seat], [seat, rear], [seat, link],
+        [link, crank], [link, head], [head, front]
+      ].forEach(([a, b]) => cylinderBetween(bike, a, b, 0.045, materials.frame, 7));
+      cylinderBetween(bike, [0, 1.08, 0.45], [0, 0.55, 1.03], 0.048, materials.darkFrame, 7);
+      cylinderBetween(bike, [0, 1.28, 0.44], [0, 1.28, 0.91], 0.045, materials.darkFrame, 7);
+      cylinderBetween(bike, [0, 1.23, 0.9], [-0.25, 1.23, 0.9], 0.04, materials.metal, 7);
+      cylinderBetween(bike, [0, 1.23, 0.9], [0.25, 1.23, 0.9], 0.04, materials.metal, 7);
+      cylinderBetween(bike, [0, 1.08, -0.35], [0, 1.22, -0.54], 0.05, materials.darkFrame, 7);
+      cylinderBetween(bike, [-0.15, 0.64, -0.02], [0.15, 0.64, -0.02], 0.055, materials.metal, 7);
+
+      const seatPad = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.34), materials.darkFrame);
+      seatPad.position.set(0, 1.23, -0.48);
+      bike.add(seatPad);
+
+      // A forward-crouched rider built entirely from simple, low-poly shapes.
+      cylinderBetween(bike, [0, 1.52, -0.28], [0, 1.56, 0.42], 0.17, materials.jersey, 7);
+      const hips = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 6), materials.pants);
+      hips.position.set(0, 1.36, -0.25);
+      bike.add(hips);
+      cylinderBetween(bike, [0, 1.38, -0.24], [0.14, 0.82, -0.07], 0.09, materials.pants, 7);
+      cylinderBetween(bike, [0, 0.82, -0.07], [0.12, 0.67, 0.14], 0.065, materials.pants, 7);
+      cylinderBetween(bike, [0, 1.38, -0.24], [-0.14, 0.82, -0.07], 0.09, materials.pants, 7);
+      cylinderBetween(bike, [0, 0.82, -0.07], [-0.12, 0.67, 0.14], 0.065, materials.pants, 7);
+      cylinderBetween(bike, [0, 1.62, 0.32], [0.18, 1.24, 0.78], 0.065, materials.jersey, 7);
+      cylinderBetween(bike, [0.18, 1.24, 0.78], [0.2, 1.24, 0.94], 0.045, materials.pants, 7);
+      cylinderBetween(bike, [0, 1.62, 0.32], [-0.18, 1.24, 0.78], 0.065, materials.jersey, 7);
+      cylinderBetween(bike, [-0.18, 1.24, 0.78], [-0.2, 1.24, 0.94], 0.045, materials.pants, 7);
+      const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 9, 7), materials.jersey);
+      headMesh.position.set(0, 1.72, 0.38);
+      bike.add(headMesh);
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.205, 9, 6), materials.helmet);
+      helmet.position.set(0, 1.8, 0.37);
+      helmet.scale.set(1.05, 0.78, 1.08);
+      helmet.castShadow = true;
+      bike.add(helmet);
+      cylinderBetween(bike, [-0.12, 1.7, 0.46], [0.12, 1.7, 0.46], 0.025, materials.darkFrame, 6);
+    }
+    makeBike();
+
+    const terrainChunks = new Map();
+    const ramps = new Map();
+
+    function ridgeHeight(z) {
+      return 25 - z * 0.061 + Math.sin(z * 0.027) * 2.4 + Math.sin(z * 0.091) * 0.46;
+    }
+
+    function trackWidth(z) {
+      return TRACK_HALF_WIDTH + 1.2 * Math.sin(z * 0.012) + 0.65 * Math.sin(z * 0.041);
+    }
+
+    function gapStart(index) {
+      return 104 + index * 238 + Math.sin(index * 2.7) * 11;
+    }
+
+    function gapForZ(z) {
+      const index = Math.max(0, Math.floor((z - 80) / 238));
+      for (let i = Math.max(0, index - 1); i <= index + 1; i++) {
+        const start = gapStart(i);
+        if (z >= start && z <= start + 13) return { start, end: start + 13 };
+      }
+      return null;
+    }
+
+    function rampInfo(index) {
+      const start = gapStart(index) - 8;
+      return { index, start, end: start + 10, width: 3.6, rise: 2.8 };
+    }
+
+    function rampSurface(x, z) {
+      const index = Math.max(0, Math.floor((z - 85) / 238));
+      for (let i = Math.max(0, index - 1); i <= index + 1; i++) {
+        const ramp = rampInfo(i);
+        if (z >= ramp.start && z <= ramp.end && Math.abs(x) <= ramp.width) {
+          const t = (z - ramp.start) / (ramp.end - ramp.start);
+          return ridgeHeight(z) + ramp.rise * t;
+        }
+      }
+      return null;
+    }
+
+    function surfaceAt(x, z) {
+      const ramp = rampSurface(x, z);
+      if (ramp !== null) return ramp;
+      if (gapForZ(z)) return null;
+      const width = trackWidth(z);
+      if (Math.abs(x) > width) return null;
+      return ridgeHeight(z) - Math.pow(x / width, 2) * 0.65;
+    }
+
+    function terrainHeight(x, z) {
+      const width = trackWidth(z);
+      const edge = Math.abs(x) - width;
+      return ridgeHeight(z) - Math.pow(Math.min(Math.abs(x), width) / width, 2) * 0.65 - Math.max(0, edge) * 1.55;
+    }
+
+    function isGapCell(z) {
+      const gap = gapForZ(z);
+      return gap && z > gap.start + 1 && z < gap.end - 0.5;
+    }
+
+    function buildTerrainChunk(index) {
+      const startZ = index * CHUNK_LENGTH;
+      const nx = 32;
+      const nz = 36;
+      const positions = [];
+      const colors = [];
+      const indices = [];
+      const colorA = new THREE.Color(0x8c4f3e);
+      const colorB = new THREE.Color(0xc17b55);
+      const colorC = new THREE.Color(0x674139);
+      const vertexIndex = (ix, iz) => iz * (nx + 1) + ix;
+
+      for (let iz = 0; iz <= nz; iz++) {
+        const z = startZ + (iz / nz) * CHUNK_LENGTH;
+        for (let ix = 0; ix <= nx; ix++) {
+          const x = -22 + (ix / nx) * 44;
+          const y = terrainHeight(x, z);
+          positions.push(x, y, z);
+          const edge = Math.abs(x) / 22;
+          const variation = 0.5 + 0.5 * Math.sin(z * 0.12 + x * 0.37) * Math.sin(x * 0.28);
+          const color = colorA.clone().lerp(colorB, Math.max(0, 0.48 - edge * 0.3) + variation * 0.13);
+          if (edge > 0.76) color.lerp(colorC, (edge - 0.76) * 1.7);
+          colors.push(color.r, color.g, color.b);
+        }
+      }
+
+      for (let iz = 0; iz < nz; iz++) {
+        const zMid = startZ + ((iz + 0.5) / nz) * CHUNK_LENGTH;
+        if (isGapCell(zMid)) continue;
+        for (let ix = 0; ix < nx; ix++) {
+          const a = vertexIndex(ix, iz);
+          const b = a + 1;
+          const c = vertexIndex(ix, iz + 1);
+          const d = c + 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      const terrain = new THREE.Mesh(geometry, materials.terrain);
+      terrain.receiveShadow = true;
+      terrain.frustumCulled = false;
+      scene.add(terrain);
+      terrainChunks.set(index, terrain);
+      addMesaRocks(index, startZ);
+      addRamps(index, startZ);
+    }
+
+    function addRamps(chunkIndex, startZ) {
+      const lastRampIndex = Math.ceil((startZ + CHUNK_LENGTH + 20) / 238);
+      for (let i = 0; i <= lastRampIndex; i++) {
+        const ramp = rampInfo(i);
+        if (ramp.start < startZ || ramp.start >= startZ + CHUNK_LENGTH) continue;
+        const group = new THREE.Group();
+        const base = ridgeHeight(ramp.start);
+        const verts = [
+          -ramp.width, base, ramp.start,
+          ramp.width, base, ramp.start,
+          -ramp.width, base + ramp.rise, ramp.end,
+          ramp.width, base + ramp.rise, ramp.end,
+          -ramp.width, base - 0.4, ramp.start,
+          ramp.width, base - 0.4, ramp.start,
+          -ramp.width, base + ramp.rise - 0.4, ramp.end,
+          ramp.width, base + ramp.rise - 0.4, ramp.end
+        ];
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+        geometry.setIndex([0, 2, 1, 1, 2, 3, 0, 1, 5, 0, 5, 4, 2, 6, 3, 3, 6, 7, 4, 5, 7, 4, 7, 6]);
+        geometry.computeVertexNormals();
+        const wedge = new THREE.Mesh(geometry, materials.ramp);
+        wedge.castShadow = true;
+        wedge.receiveShadow = true;
+        group.add(wedge);
+
+        for (let plank = 0; plank < 5; plank++) {
+          const t = (plank + 0.5) / 5;
+          const z = ramp.start + t * (ramp.end - ramp.start);
+          const y = ridgeHeight(z) + ramp.rise * t + 0.025;
+          const board = new THREE.Mesh(new THREE.BoxGeometry(ramp.width * 2, 0.07, 0.12), materials.plank);
+          board.position.set(0, y, z);
+          board.castShadow = true;
+          group.add(board);
+        }
+        scene.add(group);
+        ramps.set(ramp.index, group);
+      }
+    }
+
+    function addMesaRocks(chunkIndex, startZ) {
+      let seed = chunkIndex * 817 + 91;
+      const random = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      for (let i = 0; i < 9; i++) {
+        const z = startZ + random() * CHUNK_LENGTH;
+        const side = random() < 0.5 ? -1 : 1;
+        const x = side * (13 + random() * 8);
+        const h = 2.2 + random() * 6.5;
+        const rock = new THREE.Mesh(
+          new THREE.ConeGeometry(1.4 + random() * 2.1, h, 5 + Math.floor(random() * 3)),
+          random() < 0.5 ? materials.rock : materials.rockLit
+        );
+        rock.position.set(x, terrainHeight(x, z) + h * 0.38, z);
+        rock.rotation.set(random() * 0.3, random() * TAU, random() * 0.25);
+        rock.scale.set(1 + random() * 1.3, 1, 0.8 + random() * 1.5);
+        rock.castShadow = true;
+        scene.add(rock);
+        if (!terrainChunks.get(chunkIndex).userData.rocks) terrainChunks.get(chunkIndex).userData.rocks = [];
+        terrainChunks.get(chunkIndex).userData.rocks.push(rock);
+      }
+    }
+
+    function ensureTerrain(z) {
+      const first = Math.max(0, Math.floor((z - 60) / CHUNK_LENGTH));
+      const last = Math.floor((z + 220) / CHUNK_LENGTH);
+      for (let i = first; i <= last; i++) {
+        if (!terrainChunks.has(i)) buildTerrainChunk(i);
+      }
+      for (const [index, mesh] of terrainChunks) {
+        if (index < first - 1) {
+          scene.remove(mesh);
+          mesh.geometry.dispose();
+          (mesh.userData.rocks || []).forEach(rock => scene.remove(rock));
+          terrainChunks.delete(index);
+          for (const [rampIndex, ramp] of ramps) {
+            if (rampIndex < Math.floor(index * 3) - 3) {
+              scene.remove(ramp);
+              ramps.delete(rampIndex);
+            }
+          }
+        }
+      }
+    }
+
+    const mountainMaterial = new THREE.MeshStandardMaterial({ color: 0x68423d, flatShading: true, roughness: 1 });
+    for (let i = 0; i < 22; i++) {
+      const side = i % 2 ? 1 : -1;
+      const z = 15 + Math.floor(i / 2) * 32;
+      const mountain = new THREE.Mesh(new THREE.ConeGeometry(11 + (i % 4) * 3, 24 + (i % 5) * 5, 5), mountainMaterial);
+      mountain.position.set(side * (39 + (i % 3) * 7), 7, z);
+      mountain.rotation.y = i * 0.49;
+      mountain.scale.z = 1.7;
+      scene.add(mountain);
+    }
+
+    const keys = new Set();
+    addEventListener("keydown", event => {
+      if (["ArrowLeft", "ArrowRight", "ArrowDown", " "].includes(event.key)) event.preventDefault();
+      keys.add(event.key.toLowerCase());
+    });
+    addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
+    addEventListener("blur", () => keys.clear());
+
+    const speedLabel = document.getElementById("speed");
+    const airtimeLabel = document.getElementById("airtime");
+    const scoreLabel = document.getElementById("score");
+    const distanceLabel = document.getElementById("distance");
+    const overlay = document.getElementById("overlay");
+    const endCopy = document.getElementById("end-copy");
+
+    let positionZ = 0;
+    let positionX = 0;
+    let verticalVelocity = 0;
+    let speed = START_SPEED;
+    let steerVelocity = 0;
+    let grounded = true;
+    let airTime = 0;
+    let lastAirTime = 0;
+    let flipAngle = 0;
+    let flipCount = 0;
+    let score = 0;
+    let elapsed = 0;
+    let crashed = false;
+    let crashTimer = 0;
+    let groundPitch = 0;
+    let cameraLook = new THREE.Vector3();
+    const cameraTarget = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+
+    function crash() {
+      if (crashed) return;
+      crashed = true;
+      crashTimer = 0;
+      endCopy.textContent = `Run distance ${Math.floor(positionZ)} m · Trick score ${score.toLocaleString()}. Give it another go.`;
+      overlay.classList.remove("visible");
+    }
+
+    function restart() {
+      positionZ = 0;
+      positionX = 0;
+      verticalVelocity = 0;
+      speed = START_SPEED;
+      steerVelocity = 0;
+      grounded = true;
+      airTime = 0;
+      lastAirTime = 0;
+      flipAngle = 0;
+      flipCount = 0;
+      score = 0;
+      crashed = false;
+      crashTimer = 0;
+      groundPitch = 0;
+      player.rotation.set(0, 0, 0);
+      bike.rotation.set(0, 0, 0);
+      overlay.classList.remove("visible");
+    }
+    document.getElementById("restart").addEventListener("click", restart);
+
+    function normalizedAngle(angle) {
+      return Math.atan2(Math.sin(angle), Math.cos(angle));
+    }
+
+    function update(dt) {
+      elapsed += dt;
+      ensureTerrain(positionZ);
+
+      if (crashed) {
+        crashTimer += dt;
+        bike.rotation.z += dt * 2.1;
+        bike.rotation.x += dt * 1.7;
+        player.position.y -= dt * 1.2;
+        if (crashTimer > 1.05) overlay.classList.add("visible");
+        return;
+      }
+
+      const steer = (keys.has("arrowright") || keys.has("d") ? 1 : 0) - (keys.has("arrowleft") || keys.has("a") ? 1 : 0);
+      const tucked = keys.has("arrowdown") || keys.has("s");
+      const flipping = keys.has(" ");
+      const targetSpeed = MAX_SPEED * (tucked ? 1 : 0.78);
+      speed += (targetSpeed - speed) * dt * (grounded ? 0.34 : 0.12);
+      speed = THREE.MathUtils.clamp(speed, 7, MAX_SPEED);
+
+      steerVelocity += (steer * speed * 0.76 - steerVelocity) * Math.min(1, dt * 3.2);
+      positionX += steerVelocity * dt;
+      positionX = THREE.MathUtils.clamp(positionX, -16, 16);
+      positionZ += speed * dt;
+
+      const support = surfaceAt(positionX, positionZ);
+      if (grounded && support === null) {
+        grounded = false;
+        airTime = 0;
+        lastAirTime = 0;
+        flipAngle = 0;
+        flipCount = 0;
+        verticalVelocity = 0;
+      }
+
+      if (!grounded) {
+        verticalVelocity -= GRAVITY * dt;
+        if (flipping) {
+          flipAngle += FLIP_SPEED * dt;
+          if (flipAngle >= TAU) {
+            flipCount += Math.floor(flipAngle / TAU);
+            flipAngle %= TAU;
+          }
+        }
+        player.position.y += verticalVelocity * dt;
+        airTime += dt;
+        const landing = surfaceAt(positionX, positionZ);
+        if (landing !== null && verticalVelocity <= 0 && player.position.y <= landing + 0.65) {
+          const uprightError = Math.abs(normalizedAngle(flipAngle));
+          if (uprightError <= THREE.MathUtils.degToRad(35)) {
+            player.position.y = landing + 0.65;
+            grounded = true;
+            verticalVelocity = 0;
+            lastAirTime = airTime;
+            score += Math.round(airTime * 110 + flipCount * 650);
+            airTime = 0;
+            flipAngle = 0;
+            flipCount = 0;
+          } else {
+            crash();
+          }
+        }
+      } else {
+        const rideSurface = surfaceAt(positionX, positionZ);
+        const isOnRamp = rampSurface(positionX, positionZ) !== null;
+        const ahead = surfaceAt(positionX, positionZ + 0.75);
+        const behind = surfaceAt(positionX, positionZ - 0.75);
+        const slope = ahead !== null && behind !== null ? Math.atan2(ahead - behind, 1.5) : 0;
+        groundPitch = -slope;
+        player.position.y = rideSurface + 0.65;
+        if (isOnRamp && positionZ > rampInfo(Math.max(0, Math.floor((positionZ - 85) / 238))).end - 0.35) {
+          grounded = false;
+          verticalVelocity = Math.max(5.5, Math.tan(slope) * speed + 3.7);
+          airTime = 0;
+          flipAngle = 0;
+          flipCount = 0;
+        }
+      }
+
+      const sideWidth = trackWidth(positionZ);
+      if (Math.abs(positionX) > sideWidth + 4 || player.position.y < ridgeHeight(positionZ) - 18) crash();
+
+      player.position.x = positionX;
+      player.position.z = positionZ;
+      const lean = -steer * 0.3;
+      player.rotation.y += (lean * 0.18 - player.rotation.y) * Math.min(1, dt * 3);
+      player.rotation.z += (lean - player.rotation.z) * Math.min(1, dt * 5);
+      if (!crashed) {
+        bike.rotation.x = grounded ? groundPitch : flipAngle;
+        bike.rotation.z += ((crashed ? 0.9 : 0) - bike.rotation.z) * dt * 2;
+      }
+
+      const cameraDistance = 11 + speed * 0.12;
+      cameraTarget.set(positionX * 0.62, player.position.y + 3.9 + speed * 0.025, positionZ - cameraDistance);
+      camera.position.lerp(cameraTarget, 1 - Math.exp(-dt * 3.2));
+      cameraLook.set(positionX * 0.2, player.position.y + 0.65, positionZ + 6.5);
+      camera.lookAt(cameraLook);
+
+      speedLabel.textContent = Math.round(speed * 3.6);
+      airtimeLabel.textContent = (grounded ? lastAirTime : airTime).toFixed(1);
+      scoreLabel.textContent = score.toLocaleString();
+      distanceLabel.textContent = String(Math.floor(positionZ)).padStart(3, "0");
+    }
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.04);
+      update(dt);
+      renderer.render(scene, camera);
+    }
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    ensureTerrain(0);
+    player.position.set(0, ridgeHeight(0) + 0.65, 0);
+    animate();
+  </script>
+</body>
+</html>
